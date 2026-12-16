@@ -1,0 +1,6 @@
+{
+  "name": "UniSell DOrSU Student Marketplace",
+  "description": "Verified DOrSU student campus marketplace with a separate secure Admin Dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,910 @@
+openapi: 3.0.3
+info:
+  title: UniSell API
+  version: 1.0.0
+  description: |
+    PHP 8 + MySQL backend for the UniSell campus marketplace.
+
+    The API mirrors the camelCase JSON shape used by the React Native client.
+    Every route is available at both `/listings` and `/api/listings`, so the
+    app can switch between json-server and PHP without changing screens.
+
+    **Demo headers**
+
+    - `X-API-Key: unisell-demo-key` (when `REQUIRE_API_KEY=true`)
+    - `Authorization: Bearer <token>` from `/auth/login` for writes
+servers:
+  - url: http://localhost:3001
+    description: Local PHP development server
+  - url: http://localhost:3001/api
+    description: Same API under the /api alias
+security:
+  - ApiKeyAuth: []
+tags:
+  - name: Health
+  - name: Auth
+  - name: Users
+  - name: Listings
+  - name: Reservations
+  - name: Chats
+  - name: Notifications
+  - name: Reviews
+  - name: Reports
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Liveness check
+      responses:
+        '200':
+          description: API is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  service: { type: string, example: unisell-api }
+                  time: { type: string, format: date-time }
+  /docs:
+    get:
+      tags: [Health]
+      summary: This OpenAPI document
+      responses:
+        '200':
+          description: YAML document
+          content:
+            application/yaml:
+              schema: { type: string }
+  /auth/signup:
+    post:
+      tags: [Auth]
+      summary: Register a DOrSU student
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, course, yearLevel, studentId]
+              properties:
+                name: { type: string, example: Mika Santos }
+                email: { type: string, format: email, example: mika.santos@dorsu.edu.ph }
+                password: { type: string, format: password, example: unisell123 }
+                course: { type: string, example: BSIT }
+                yearLevel: { type: string, example: 3rd Year }
+                studentId: { type: string, example: 2022-0417 }
+      responses:
+        '201':
+          description: Account created and signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in and receive a Bearer token
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+                remember: { type: boolean, description: Also sets an HttpOnly remember-me cookie }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Clear the PHP session and remember-me cookie
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '204': { description: Signed out }
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Current student
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/profile:
+    patch:
+      tags: [Auth]
+      summary: Update the signed-in student's profile
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, course, yearLevel]
+              properties:
+                name: { type: string }
+                course: { type: string }
+                yearLevel: { type: string }
+                studentId: { type: string, nullable: true }
+                photo: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/password:
+    post:
+      tags: [Auth]
+      summary: Change password after verifying the current one
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string, format: password }
+                newPassword: { type: string, format: password }
+      responses:
+        '204': { description: Password changed }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /users:
+    get:
+      tags: [Users]
+      summary: Look up a safe user by email (compatibility route)
+      parameters:
+        - in: query
+          name: email
+          schema: { type: string, format: email }
+      responses:
+        '200':
+          description: Zero or one user
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/User' }
+    post:
+      tags: [Users]
+      summary: Compatibility alias for /auth/signup
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+  /users/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Users]
+      summary: Public profile
+      responses:
+        '200':
+          description: User
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Users]
+      summary: Compatibility profile update
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /listings:
+    get:
+      tags: [Listings]
+      summary: Browse listings with filters and sorting
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [available, reserved, sold] }
+        - in: query
+          name: sellerId
+          schema: { type: integer }
+        - in: query
+          name: category
+          schema: { type: string }
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: minPrice
+          schema: { type: number }
+        - in: query
+          name: maxPrice
+          schema: { type: number }
+        - in: query
+          name: sort
+          schema: { type: string, enum: [newest, oldest, price_asc, price_desc], default: newest }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 0 }
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Listings; X-Total-Count contains the unpaged total
+          headers:
+            X-Total-Count:
+              schema: { type: integer }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Listing' }
+    post:
+      tags: [Listings]
+      summary: Create a listing as the signed-in seller
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewListing' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Listing' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /listings/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Listings]
+      summary: One listing
+      responses:
+        '200':
+          description: Listing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Listing' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Listings]
+      summary: Update a listing (owner only)
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string }
+                description: { type: string }
+                price: { type: number }
+                category: { type: string }
+                condition: { type: string, enum: [New, Used] }
+                status: { type: string, enum: [available, reserved, sold] }
+                meetupSpot: { type: string }
+                image: { type: string, nullable: true }
+                images: { type: array, items: { type: string } }
+                soldAt: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Updated listing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Listing' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      tags: [Listings]
+      summary: Delete a listing (owner only)
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      responses:
+        '204': { description: Deleted }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /listings/{id}/sold:
+    post:
+      tags: [Listings]
+      summary: Mark a listing sold and notify the accepted buyer
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Sold listing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Listing' }
+  /reservations:
+    get:
+      tags: [Reservations]
+      summary: List reserve requests (participants only when authenticated)
+      parameters:
+        - in: query
+          name: buyerId
+          schema: { type: integer }
+        - in: query
+          name: sellerId
+          schema: { type: integer }
+        - in: query
+          name: listingId
+          schema: { type: integer }
+        - in: query
+          name: status
+          schema: { type: string, enum: [pending, accepted, declined, cancelled, completed] }
+      responses:
+        '200':
+          description: Reservations
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Reservation' }
+    post:
+      tags: [Reservations]
+      summary: Reserve an available listing
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [listingId, meetupSpot, meetupAt]
+              properties:
+                listingId: { type: integer }
+                meetupSpot: { type: string }
+                meetupAt: { type: string, format: date-time }
+                note: { type: string, maxLength: 1000 }
+      responses:
+        '201':
+          description: Pending request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reservation' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /reservations/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Reservations]
+      summary: One reserve request
+      responses:
+        '200':
+          description: Reservation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reservation' }
+    patch:
+      tags: [Reservations]
+      summary: Update meetup details or move the state machine
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [accepted, declined, cancelled, completed] }
+                meetupSpot: { type: string }
+                meetupAt: { type: string, format: date-time }
+                note: { type: string }
+      responses:
+        '200':
+          description: Updated reservation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reservation' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /reservations/{id}/undo:
+    post:
+      tags: [Reservations]
+      summary: Restore the previous state from a server-side Memento
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Restored reservation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reservation' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /chats:
+    get:
+      tags: [Chats]
+      summary: List conversations
+      parameters:
+        - in: query
+          name: buyerId
+          schema: { type: integer }
+        - in: query
+          name: sellerId
+          schema: { type: integer }
+        - in: query
+          name: listingId
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Chats
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Chat' }
+    post:
+      tags: [Chats]
+      summary: Open (or reuse) a conversation about a listing
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [listingId]
+              properties:
+                listingId: { type: integer }
+      responses:
+        '200':
+          description: Existing conversation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Chat' }
+        '201':
+          description: New conversation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Chat' }
+  /chats/{id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Chats]
+      summary: Messages in a conversation
+      responses:
+        '200':
+          description: Messages
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ChatMessage' }
+    post:
+      tags: [Chats]
+      summary: Send a message and notify the other participant
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, maxLength: 2000 }
+      responses:
+        '201':
+          description: Created message
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatMessage' }
+  /chatMessages:
+    get:
+      tags: [Chats]
+      summary: Compatibility route for messages by chatId
+      parameters:
+        - in: query
+          name: chatId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Messages
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ChatMessage' }
+    post:
+      tags: [Chats]
+      summary: Compatibility route for sending a message
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [chatId, body]
+              properties:
+                chatId: { type: integer }
+                body: { type: string }
+      responses:
+        '201':
+          description: Created message
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatMessage' }
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: Notifications for the signed-in student
+      parameters:
+        - in: query
+          name: userId
+          schema: { type: integer }
+        - in: query
+          name: read
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Notifications, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Notification' }
+    post:
+      tags: [Notifications]
+      summary: Compatibility no-op (Observer already wrote the notification)
+      responses:
+        '204': { description: Accepted without creating a duplicate }
+  /notifications/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Notifications]
+      summary: One notification
+      responses:
+        '200':
+          description: Notification
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Notification' }
+    patch:
+      tags: [Notifications]
+      summary: Mark a notification read
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      responses:
+        '200':
+          description: Updated notification
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Notification' }
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      summary: Mark every notification for the signed-in student read
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      responses:
+        '204': { description: Marked read }
+  /reviews:
+    get:
+      tags: [Reviews]
+      summary: Reviews by listing, reservation, reviewer or reviewee
+      parameters:
+        - in: query
+          name: revieweeId
+          schema: { type: integer }
+        - in: query
+          name: reviewerId
+          schema: { type: integer }
+        - in: query
+          name: listingId
+          schema: { type: integer }
+        - in: query
+          name: reservationId
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Reviews
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Review' }
+    post:
+      tags: [Reviews]
+      summary: Review the other party after a completed sale
+      security:
+        - ApiKeyAuth: []
+          BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [listingId, reservationId, rating]
+              properties:
+                listingId: { type: integer }
+                reservationId: { type: integer }
+                rating: { type: integer, minimum: 1, maximum: 5 }
+                tags:
+                  type: array
+                  items: { type: string, enum: [On time, As described, Friendly, Fair price] }
+                comment: { type: string, maxLength: 200 }
+      responses:
+        '201':
+          description: Created review
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Review' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /categories:
+    get:
+      tags: [Listings]
+      summary: Fixed category list
+      responses:
+        '200':
+          description: Categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Category' }
+  /reports/listings:
+    get:
+      tags: [Reports]
+      summary: Visitor-generated listing report (JSON or CSV)
+      parameters:
+        - in: query
+          name: format
+          schema: { type: string, enum: [json, csv], default: json }
+      responses:
+        '200':
+          description: Summary JSON or CSV rows
+          content:
+            application/json:
+              schema:
+                type: object
+            text/csv:
+              schema: { type: string }
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT-like HMAC token
+  parameters:
+    Id:
+      in: path
+      name: id
+      required: true
+      schema: { type: integer, minimum: 1 }
+  responses:
+    Unauthorized:
+      description: Missing or invalid credentials
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Authenticated but not allowed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: State or uniqueness conflict
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ValidationError:
+      description: Invalid input
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+    AuthResponse:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        token: { type: string }
+        expiresIn: { type: integer, example: 86400 }
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string, format: email }
+        course: { type: string }
+        yearLevel: { type: string }
+        studentId: { type: string, nullable: true }
+        photo: { type: string, nullable: true }
+        isVerified: { type: boolean }
+    Category:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        icon: { type: string, nullable: true }
+    Listing:
+      type: object
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        description: { type: string }
+        price: { type: number }
+        category: { type: string }
+        condition: { type: string, enum: [New, Used] }
+        status: { type: string, enum: [available, reserved, sold] }
+        image: { type: string, nullable: true }
+        images: { type: array, items: { type: string } }
+        imageSources: { type: array, items: { type: string } }
+        imageType: { type: string, nullable: true, enum: [sample, camera, gallery] }
+        sellerId: { type: integer }
+        sellerName: { type: string }
+        sellerCourse: { type: string }
+        sellerYearLevel: { type: string }
+        meetupSpot: { type: string }
+        createdAt: { type: string, format: date-time }
+        soldAt: { type: string, format: date-time, nullable: true }
+        updatedAt: { type: string, format: date-time }
+    NewListing:
+      type: object
+      required: [title, description, price, category, condition, meetupSpot]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        price: { type: number }
+        category: { type: string }
+        condition: { type: string, enum: [New, Used] }
+        meetupSpot: { type: string }
+        image: { type: string, nullable: true }
+        images: { type: array, items: { type: string } }
+        imageSources: { type: array, items: { type: string } }
+        imageType: { type: string, nullable: true }
+    Reservation:
+      type: object
+      properties:
+        id: { type: integer }
+        listingId: { type: integer }
+        buyerId: { type: integer }
+        sellerId: { type: integer }
+        buyerName: { type: string }
+        buyerCourse: { type: string }
+        buyerYearLevel: { type: string }
+        listingTitle: { type: string }
+        status: { type: string, enum: [pending, accepted, declined, cancelled, completed] }
+        meetupSpot: { type: string }
+        meetupAt: { type: string, format: date-time }
+        note: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    Chat:
+      type: object
+      properties:
+        id: { type: integer }
+        listingId: { type: integer }
+        buyerId: { type: integer }
+        sellerId: { type: integer }
+        buyerName: { type: string }
+        sellerName: { type: string }
+        listingTitle: { type: string }
+        listingPrice: { type: number }
+        listingImage: { type: string, nullable: true }
+        category: { type: string }
+        listingStatus: { type: string }
+        updatedAt: { type: string, format: date-time }
+    ChatMessage:
+      type: object
+      properties:
+        id: { type: integer }
+        chatId: { type: integer }
+        senderId: { type: integer }
+        body: { type: string }
+        read: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    Notification:
+      type: object
+      properties:
+        id: { type: integer }
+        userId: { type: integer }
+        title: { type: string }
+        detail: { type: string }
+        tone: { type: string }
+        target: { type: string }
+        listingId: { type: integer, nullable: true }
+        reservationId: { type: integer, nullable: true }
+        read: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    Review:
+      type: object
+      properties:
+        id: { type: integer }
+        listingId: { type: integer }
+        reservationId: { type: integer }
+        reviewerId: { type: integer }
+        reviewerName: { type: string }
+        revieweeId: { type: integer }
+        revieweeName: { type: string }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        tags: { type: array, items: { type: string } }
+        comment: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }

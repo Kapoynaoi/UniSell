@@ -1,0 +1,63 @@
+# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# local env files
+.env
+.env*.local
+backend/.env
+
+# PHP backend runtime state
+backend/storage/logs/*
+!backend/storage/logs/.gitkeep
+backend/storage/rate/*
+!backend/storage/rate/.gitkeep
+backend/storage/mementos/*
+!backend/storage/mementos/.gitkeep
+
+# raw phone photos are resized into server/public/images before committing
+raw-photos/
+
+# typescript
+*.tsbuildinfo
+
+# generated native folders
+/ios
+/android
+
+# build artifacts
+*.apk
+*.aab
+*.ipa
+
+# editor / OS
+.idea/
+.DS_Store
