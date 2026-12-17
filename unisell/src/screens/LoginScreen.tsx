@@ -5,6 +5,7 @@ import { AppButton } from '../components/AppButton';
 import { BrandMark } from '../components/BrandMark';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { FormField } from '../components/FormField';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { WelcomeHero } from '../components/WelcomeHero';
 import { useAuth } from '../context/AuthContext';
@@ -32,7 +33,7 @@ type FieldErrors = Partial<Record<'email' | 'password', string>>;
  *   -> RootNavigator swaps to the Main tabs automatically.
  */
 export function LoginScreen({ navigation }: RootStackScreenProps<'Login'>) {
-  const { signIn } = useAuth();
+  const { signIn, signInWithGoogle } = useAuth();
   const { colors } = useTheme();
   const styles = useStyles();
   const { isDesktop } = useBreakpoint();
@@ -73,6 +74,21 @@ export function LoginScreen({ navigation }: RootStackScreenProps<'Login'>) {
     } catch (error) {
       setFormError(
         error instanceof Error ? error.message : 'Login failed. Please try again.',
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleGoogleCredential(idToken: string) {
+    if (isSubmitting) return;
+    setFormError(null);
+    setIsSubmitting(true);
+    try {
+      await signInWithGoogle(idToken);
+    } catch (error) {
+      setFormError(
+        error instanceof Error ? error.message : 'Google Sign-In failed. Please try again.',
       );
     } finally {
       setIsSubmitting(false);
@@ -124,6 +140,18 @@ export function LoginScreen({ navigation }: RootStackScreenProps<'Login'>) {
             </Text>
 
             <ErrorBanner message={formError} />
+
+            <GoogleSignInButton
+              disabled={isSubmitting}
+              onCredential={(idToken) => void handleGoogleCredential(idToken)}
+              onError={(msg) => setFormError(msg)}
+            />
+
+            <View style={styles.divider}>
+              <View style={styles.line} />
+              <Text style={styles.dividerText}>or log in with email</Text>
+              <View style={styles.line} />
+            </View>
 
             <FormField
               label="School email"
@@ -189,7 +217,7 @@ export function LoginScreen({ navigation }: RootStackScreenProps<'Login'>) {
             </View>
 
             <AppButton
-              label="Sign up with school email"
+              label="Sign up"
               variant="secondary"
               onPress={() => navigation.navigate('SignUp')}
               fullWidth

@@ -60,6 +60,7 @@ DROP TABLE IF EXISTS `favorites`;
 DROP TABLE IF EXISTS `remember_tokens`;
 DROP TABLE IF EXISTS `listings`;
 DROP TABLE IF EXISTS `categories`;
+DROP TABLE IF EXISTS `admin_allowlist`;
 DROP TABLE IF EXISTS `users`;
 
 -- ============================================================================
@@ -69,23 +70,48 @@ DROP TABLE IF EXISTS `users`;
 -- old records keep rendering correctly after a profile edit.
 -- ============================================================================
 CREATE TABLE `users` (
-  `id`          INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `name`        VARCHAR(100) NOT NULL,
-  `email`       VARCHAR(255) NOT NULL,
-  `password_hash` VARCHAR(255) NOT NULL,
-  `course`      VARCHAR(50)  NOT NULL DEFAULT '',
-  `year_level`  VARCHAR(20)  NOT NULL DEFAULT '',
-  `student_id`  VARCHAR(30)  DEFAULT NULL,
-  `photo`       LONGTEXT     DEFAULT NULL COMMENT 'Base64 data URI; NULL shows initials avatar',
-  `is_verified` TINYINT(1)   NOT NULL DEFAULT 0 COMMENT 'DOrSU student verified',
-  `created_at`  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  `updated_at`  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
-                             ON UPDATE CURRENT_TIMESTAMP(3),
+  `id`             INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `name`           VARCHAR(100) NOT NULL,
+  `email`          VARCHAR(255) NOT NULL,
+  `password_hash`  VARCHAR(255) DEFAULT NULL COMMENT 'NULL for Google-only accounts',
+  `google_sub`     VARCHAR(255) DEFAULT NULL COMMENT 'Verified Google OAuth subject ID',
+  `auth_provider`  ENUM('local','google') NOT NULL DEFAULT 'local',
+  `email_verified` TINYINT(1)   NOT NULL DEFAULT 0 COMMENT 'Verified email claim',
+  `role`           ENUM('student','admin') NOT NULL DEFAULT 'student',
+  `is_active`      TINYINT(1)   NOT NULL DEFAULT 1,
+  `course`         VARCHAR(50)  NOT NULL DEFAULT '',
+  `year_level`     VARCHAR(20)  NOT NULL DEFAULT '',
+  `student_id`     VARCHAR(30)  DEFAULT NULL,
+  `photo`          LONGTEXT     DEFAULT NULL COMMENT 'Base64 data URI; NULL shows initials avatar',
+  `is_verified`    TINYINT(1)   NOT NULL DEFAULT 0 COMMENT 'DOrSU student verified',
+  `created_at`     DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at`     DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+                                ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_users_email` (`email`),
+  UNIQUE KEY `uk_users_google_sub` (`google_sub`),
   UNIQUE KEY `uk_users_student_id` (`student_id`),
+  KEY `idx_users_role` (`role`),
   KEY `idx_users_course` (`course`),
   KEY `idx_users_year_level` (`year_level`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================================
+-- TABLE: admin_allowlist
+-- Explicitly authorized administrator emails allowed to sign in to the
+-- Admin Dashboard via Google Sign-In (supports personal Gmail or custom email).
+-- ============================================================================
+CREATE TABLE `admin_allowlist` (
+  `id`         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `email`      VARCHAR(255) NOT NULL,
+  `note`       VARCHAR(255) DEFAULT NULL,
+  `is_active`  TINYINT(1)   NOT NULL DEFAULT 1,
+  `created_at` DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+                            ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_admin_allowlist_email` (`email`),
+  KEY `idx_admin_allowlist_active` (`is_active`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================

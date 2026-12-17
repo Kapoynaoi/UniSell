@@ -79,6 +79,11 @@ export const adminApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  loginWithGoogle: (idToken: string) =>
+    apiRequest<{ admin: AdminIdentity; token: string; expiresIn: number }>('/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ idToken }),
+    }),
   me: () => apiRequest<AdminIdentity>('/auth/me'),
   logout: () => apiRequest<void>('/auth/logout', { method: 'POST' }),
 

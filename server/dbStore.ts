@@ -7,6 +7,10 @@ export interface UserRecord {
   email: string;
   password?: string;
   passwordHash?: string;
+  googleSub?: string | null;
+  authProvider?: 'local' | 'google' | 'hybrid';
+  emailVerified?: boolean;
+  role?: 'student';
   course: string;
   yearLevel: string;
   studentId?: string | null;
@@ -213,5 +217,8 @@ export function toSafeUser(user: UserRecord) {
     studentId: user.studentId ?? undefined,
     photo: user.photo ?? null,
     isActive: user.isActive !== false,
+    role: 'student' as const,
+    authProvider: user.authProvider ?? 'local',
   };
 }
+

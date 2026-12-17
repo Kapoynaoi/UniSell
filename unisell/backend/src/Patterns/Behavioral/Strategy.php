@@ -35,7 +35,7 @@ final class SessionAuthStrategy implements AuthStrategy
         $userId = $_SESSION['user_id'] ?? null;
         if (is_numeric($userId)) {
             $user = $this->users->find((int) $userId);
-            if ($user !== null) {
+            if ($user !== null && (bool) ($user['isActive'] ?? true)) {
                 return $user;
             }
         }
@@ -43,7 +43,10 @@ final class SessionAuthStrategy implements AuthStrategy
         // Week 17: restore a persistent login when the session expired but the
         // remember-me cookie is still valid.
         if ($this->rememberTokens !== null) {
-            return RememberMe::restore($this->users, $this->rememberTokens);
+            $restored = RememberMe::restore($this->users, $this->rememberTokens);
+            if ($restored !== null && (bool) ($restored['isActive'] ?? true)) {
+                return $restored;
+            }
         }
 
         return null;
@@ -68,7 +71,12 @@ final class BearerTokenStrategy implements AuthStrategy
             return null;
         }
 
-        return $this->users->find($userId);
+        $user = $this->users->find($userId);
+        if ($user === null || !(bool) ($user['isActive'] ?? true)) {
+            return null;
+        }
+
+        return $user;
     }
 }
 

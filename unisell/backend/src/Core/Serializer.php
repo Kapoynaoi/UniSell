@@ -38,6 +38,10 @@ final class Serializer
             'studentId' => $row['student_id'] ?? null,
             'photo' => $row['photo'] ?? null,
             'isVerified' => (bool) ($row['is_verified'] ?? false),
+            'role' => (string) ($row['role'] ?? 'student'),
+            'authProvider' => (string) ($row['auth_provider'] ?? 'local'),
+            'emailVerified' => (bool) ($row['email_verified'] ?? $row['is_verified'] ?? false),
+            'isActive' => (bool) ($row['is_active'] ?? true),
         ];
     }
 

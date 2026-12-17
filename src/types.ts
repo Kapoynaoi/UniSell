@@ -9,6 +9,9 @@ export interface AdminAuthStatus {
   requiresSetup: boolean;
   envManaged: boolean;
   adminEmail: string | null;
+  googleEnabled: boolean;
+  googleClientId: string | null;
+  allowlistConfigured: boolean;
 }
 
 export interface OverviewStats {

@@ -75,6 +75,7 @@ function toSafeUser(record: UserRecord): User {
     yearLevel: record.yearLevel,
     studentId: record.studentId,
     photo: record.photo ?? null,
+    authProvider: record.authProvider,
   };
 }
 
@@ -130,6 +131,23 @@ export async function loginWithEmail(
   }
 
   return toSafeUser(user);
+}
+
+export interface GoogleAuthConfig {
+  enabled: boolean;
+  clientId: string | null;
+}
+
+export async function getGoogleAuthConfig(): Promise<GoogleAuthConfig> {
+  return apiClient.get<GoogleAuthConfig>('/auth/google/config');
+}
+
+export async function loginWithGoogle(idToken: string): Promise<User> {
+  const response = await apiClient.post<AuthResponse>('/auth/google', {
+    idToken,
+  });
+  await saveAuthToken(response.token);
+  return response.user;
 }
 
 export async function signUpWithEmail(input: SignUpInput): Promise<User> {
@@ -204,11 +222,17 @@ export async function updateProfile(
   if (nameError) throw new ApiError(nameError, 400);
   if (!input.course.trim()) throw new ApiError('Choose your course.', 400);
   if (!input.yearLevel.trim()) throw new ApiError('Choose your year level.', 400);
+  const trimmedStudentId =
+    typeof input.studentId === 'string' ? input.studentId.trim() : input.studentId;
+  if (typeof trimmedStudentId === 'string' && trimmedStudentId.length > 30) {
+    throw new ApiError('Student ID must be 30 characters or fewer.', 400);
+  }
 
   const updated = await apiClient.patch<UserRecord>(`/users/${userId}`, {
     name: input.name.trim(),
     course: input.course,
     yearLevel: input.yearLevel,
+    ...(trimmedStudentId !== undefined ? { studentId: trimmedStudentId || null } : {}),
     photo: input.photo ?? null,
   });
 

@@ -52,20 +52,86 @@ final class UserRepository
         return $row === false ? null : $row;
     }
 
+    public function findRecordByGoogleSub(string $googleSub): ?array
+    {
+        $trimmed = trim($googleSub);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $statement = Database::connection()->prepare('SELECT * FROM users WHERE google_sub = :google_sub LIMIT 1');
+        $statement->execute([':google_sub' => $trimmed]);
+        $row = $statement->fetch();
+
+        return $row === false ? null : $row;
+    }
+
+    public function findActiveAdminWithPassword(): ?array
+    {
+        $statement = Database::connection()->query(
+            "SELECT * FROM users
+             WHERE role = 'admin'
+               AND password_hash IS NOT NULL
+               AND password_hash <> ''
+               AND is_active = 1
+             ORDER BY id ASC
+             LIMIT 1",
+        );
+        $row = $statement->fetch();
+
+        return $row === false ? null : $row;
+    }
+
+    public function findAdminByEmail(string $email): ?array
+    {
+        $statement = Database::connection()->prepare(
+            "SELECT * FROM users WHERE email = :email AND role = 'admin' LIMIT 1",
+        );
+        $statement->execute([':email' => strtolower(trim($email))]);
+        $row = $statement->fetch();
+
+        return $row === false ? null : $row;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public function allStudents(): array
+    {
+        $rows = Database::connection()
+            ->query("SELECT * FROM users WHERE role = 'student' ORDER BY created_at DESC")
+            ->fetchAll();
+
+        return array_map([Serializer::class, 'user'], $rows);
+    }
+
     /**
      * @param array<string, mixed> $data
      */
     public function create(array $data): array
     {
         $statement = Database::connection()->prepare(
-            'INSERT INTO users (name, email, password_hash, course, year_level, student_id, photo, is_verified)
-             VALUES (:name, :email, :password_hash, :course, :year_level, :student_id, :photo, :is_verified)',
+            'INSERT INTO users (
+                name, email, password_hash, google_sub, auth_provider,
+                email_verified, role, is_active, course, year_level,
+                student_id, photo, is_verified
+             )
+             VALUES (
+                :name, :email, :password_hash, :google_sub, :auth_provider,
+                :email_verified, :role, :is_active, :course, :year_level,
+                :student_id, :photo, :is_verified
+             )',
         );
 
         $statement->execute([
             ':name' => $data['name'],
             ':email' => strtolower(trim((string) $data['email'])),
-            ':password_hash' => $data['password_hash'],
+            ':password_hash' => $data['password_hash'] ?? null,
+            ':google_sub' => $data['google_sub'] ?? null,
+            ':auth_provider' => $data['auth_provider'] ?? 'local',
+            ':email_verified' => (int) ($data['email_verified'] ?? 0),
+            ':role' => ($data['role'] ?? 'student') === 'admin' ? 'admin' : 'student',
+            ':is_active' => (int) ($data['is_active'] ?? 1),
             ':course' => $data['course'] ?? '',
             ':year_level' => $data['year_level'] ?? '',
             ':student_id' => $data['student_id'] ?? null,
@@ -92,6 +158,15 @@ final class UserRepository
             'photo' => 'photo',
             'isVerified' => 'is_verified',
             'is_verified' => 'is_verified',
+            'googleSub' => 'google_sub',
+            'google_sub' => 'google_sub',
+            'authProvider' => 'auth_provider',
+            'auth_provider' => 'auth_provider',
+            'emailVerified' => 'email_verified',
+            'email_verified' => 'email_verified',
+            'role' => 'role',
+            'isActive' => 'is_active',
+            'is_active' => 'is_active',
         ];
 
         $sets = [];

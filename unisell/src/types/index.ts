@@ -66,6 +66,8 @@ export interface User {
    * `null`/missing means the initials avatar is shown.
    */
   photo?: string | null;
+  role?: 'student';
+  authProvider?: 'local' | 'google' | 'hybrid';
 }
 
 export interface Listing {
@@ -405,6 +407,7 @@ export interface ProfileUpdateInput {
   name: string;
   course: string;
   yearLevel: string;
+  studentId?: string | null;
   /** `null` removes the photo and restores the initials avatar. */
   photo?: string | null;
 }

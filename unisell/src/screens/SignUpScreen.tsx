@@ -5,6 +5,7 @@ import { AppButton } from '../components/AppButton';
 import { BrandMark } from '../components/BrandMark';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { FormField } from '../components/FormField';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { SelectField } from '../components/SelectField';
 import { WelcomeHero } from '../components/WelcomeHero';
@@ -54,7 +55,7 @@ const EMPTY_FORM = {
  * also logs the student in, so the navigator switches straight to the tabs.
  */
 export function SignUpScreen({ navigation }: RootStackScreenProps<'SignUp'>) {
-  const { signUp } = useAuth();
+  const { signUp, signInWithGoogle } = useAuth();
   const { colors } = useTheme();
   const styles = useStyles();
   const { isDesktop } = useBreakpoint();
@@ -125,6 +126,21 @@ export function SignUpScreen({ navigation }: RootStackScreenProps<'SignUp'>) {
     }
   }
 
+  async function handleGoogleCredential(idToken: string) {
+    if (isSubmitting) return;
+    setFormError(null);
+    setIsSubmitting(true);
+    try {
+      await signInWithGoogle(idToken);
+    } catch (error) {
+      setFormError(
+        error instanceof Error ? error.message : 'Google Sign-In failed. Please try again.',
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   const heroColumn = (
     <View style={styles.heroColumn}>
       <View style={styles.brandBlock}>
@@ -165,6 +181,21 @@ export function SignUpScreen({ navigation }: RootStackScreenProps<'SignUp'>) {
               <Text style={styles.subtitle}>
                 Create your verified student account.
               </Text>
+            </View>
+
+            <ErrorBanner message={formError} />
+
+            <GoogleSignInButton
+              disabled={isSubmitting}
+              labelHint="No password needed — uses your @dorsu.edu.ph Google account"
+              onCredential={(idToken) => void handleGoogleCredential(idToken)}
+              onError={(msg) => setFormError(msg)}
+            />
+
+            <View style={styles.divider}>
+              <View style={styles.line} />
+              <Text style={styles.dividerText}>or sign up with email</Text>
+              <View style={styles.line} />
             </View>
 
             <FormField
@@ -419,5 +450,22 @@ const useStyles = createThemedStyles((colors, shadows) => ({
     fontSize: fontSizes.sm,
     lineHeight: lineHeights.sm,
     color: colors.primary,
+  },
+  divider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginVertical: spacing.md,
+  },
+  line: {
+    flex: 1,
+    height: 1,
+    backgroundColor: colors.border,
+  },
+  dividerText: {
+    fontFamily: fonts.regular,
+    fontSize: fontSizes.xs,
+    lineHeight: lineHeights.xs,
+    color: colors.textMuted,
   },
 }));

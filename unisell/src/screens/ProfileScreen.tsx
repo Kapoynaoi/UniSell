@@ -600,11 +600,6 @@ export function ProfileScreen({
   const menuCard = (
     <View style={styles.menuCard}>
       <MenuRow
-        icon="create-outline"
-        label="Edit profile"
-        onPress={() => navigation.navigate('EditProfile')}
-      />
-      <MenuRow
         icon="grid-outline"
         label="My Listings"
         onPress={() => setPanel('listings')}
@@ -633,11 +628,6 @@ export function ProfileScreen({
         icon="settings-outline"
         label="Settings"
         onPress={() => navigation.navigate('Settings')}
-      />
-      <MenuRow
-        icon="log-out-outline"
-        label="Log out"
-        onPress={confirmLogout}
       />
 
       <View style={styles.verifiedNote}>
@@ -669,6 +659,37 @@ export function ProfileScreen({
       </View>
       <ThemeSwitch />
     </View>
+  );
+
+  const logoutCard = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Log out"
+      disabled={isLoggingOut}
+      onPress={confirmLogout}
+      style={({ pressed }) => [
+        styles.logoutCard,
+        pressed && styles.pressed,
+        isLoggingOut && styles.rowActionDisabled,
+      ]}
+    >
+      <View style={styles.logoutIcon}>
+        {isLoggingOut ? (
+          <ActivityIndicator size="small" color={colors.danger} />
+        ) : (
+          <Ionicons name="log-out-outline" size={18} color={colors.danger} />
+        )}
+      </View>
+      <View style={styles.logoutTextWrap}>
+        <Text style={styles.logoutLabel}>
+          {isLoggingOut ? 'Logging out…' : 'Log out'}
+        </Text>
+        <Text style={styles.logoutHint}>
+          Sign out of your DOrSU account
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.danger} />
+    </Pressable>
   );
 
   const listingsPanel = (
@@ -1120,6 +1141,7 @@ export function ProfileScreen({
                   <>
                     {menuCard}
                     {appearanceCard}
+                    {logoutCard}
                   </>
                 )}
 
@@ -1378,6 +1400,44 @@ const useStyles = createThemedStyles((colors, shadows) => ({
     color: colors.text,
   },
   appearanceHint: {
+    marginTop: 2,
+    fontFamily: fonts.regular,
+    fontSize: fontSizes.xs,
+    lineHeight: lineHeights.xs,
+    color: colors.textMuted,
+  },
+  logoutCard: {
+    marginHorizontal: 17,
+    marginTop: 16,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    backgroundColor: colors.surface,
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    ...shadows.card,
+  },
+  logoutIcon: {
+    width: 35,
+    height: 35,
+    borderRadius: 11,
+    backgroundColor: colors.dangerSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logoutTextWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  logoutLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: fontSizes.sm,
+    lineHeight: lineHeights.sm,
+    color: colors.danger,
+  },
+  logoutHint: {
     marginTop: 2,
     fontFamily: fonts.regular,
     fontSize: fontSizes.xs,

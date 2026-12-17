@@ -1,12 +1,17 @@
-import { Animated, Easing, StyleSheet, type TextStyle, type ViewStyle, View } from 'react-native';
-import { useEffect, useRef, useState } from 'react';
-import { useReducedMotion } from '../../lib/animations';
+import { Text, View, type ViewStyle } from 'react-native';
+import {
+  createThemedStyles,
+  fonts,
+  radii,
+  spacing,
+  useTheme,
+} from '../../theme';
 
 export interface PromoMarqueeProps {
   items: string[];
-  /** Loop duration in ms. Defaults to 22000. */
+  /** Retained for backwards compatibility with callers. */
   duration?: number;
-  /** Pause the loop (e.g. screen not focused / hovered). Defaults to true. */
+  /** Retained for backwards compatibility with callers. */
   active?: boolean;
   style?: ViewStyle;
 }
@@ -18,81 +23,66 @@ const FALLBACK_ITEMS = [
 ];
 
 /**
- * Horizontally auto-scrolling promo ticker. The strip loops seamlessly and
- * pauses while touched or paused.
+ * High-contrast campus informational strip rendered beneath the marketplace
+ * search bar. Wraps gracefully across mobile, tablet, and desktop viewports
+ * so every message stays readable and properly aligned without clipping.
  */
-export function PromoMarquee({ items, duration = 22000, active = true, style }: PromoMarqueeProps) {
-  const reduced = useReducedMotion();
-  const x = useRef(new Animated.Value(0)).current;
-  const [paused, setPaused] = useState(false);
-  const [width, setWidth] = useState(0);
-
-  const message = items.length > 0 ? items : FALLBACK_ITEMS;
-
-  useEffect(() => {
-    if (reduced || !active) {
-      x.setValue(0);
-      return;
-    }
-    const anim = Animated.loop(
-      Animated.timing(x, { toValue: -(width || 0), duration, easing: Easing.linear, useNativeDriver: true }),
-    );
-    if (paused) {
-      anim.stop();
-      x.setValue(0);
-    } else {
-      anim.start();
-    }
-    return () => anim.stop();
-  }, [paused, duration, reduced, active, x, width]);
-
-  const renderCell = (item: string, key: string) => (
-    <View key={key} style={styles.cell} pointerEvents="none">
-      <View style={styles.dot} />
-      <Animated.Text style={styles.text as TextStyle}>{item}</Animated.Text>
-    </View>
-  );
+export function PromoMarquee({ items, style }: PromoMarqueeProps) {
+  useTheme();
+  const styles = useStyles();
+  const messages = items.length > 0 ? items : FALLBACK_ITEMS;
 
   return (
-    <View
-      pointerEvents="none"
-      onStartShouldSetResponder={() => true}
-      onResponderGrant={() => setPaused(true)}
-      onResponderRelease={() => setPaused(false)}
-      style={{ overflow: 'hidden', ...style }}
-    >
-      <Animated.View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={styles.row}>
-        <View style={styles.copy}>{message.map((item, index) => renderCell(item, `a-${index}`))}</View>
-        <View style={styles.copy}>{message.map((item, index) => renderCell(item, `b-${index}`))}</View>
-      </Animated.View>
+    <View style={[styles.container, style]} accessibilityRole="text">
+      <View style={styles.list}>
+        {messages.map((item, index) => (
+          <View key={`${index}-${item}`} style={styles.item}>
+            <View style={styles.dot} />
+            <Text style={styles.text}>{item}</Text>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
+const useStyles = createThemedStyles((colors) => ({
+  container: {
+    width: '100%',
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceElevated,
+    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.md,
   },
-  copy: {
+  list: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    columnGap: spacing.lg,
+    rowGap: spacing.xs + 2,
   },
-  cell: {
+  item: {
     flexDirection: 'row',
-    alignItems: 'center',
-    paddingRight: 28,
+    alignItems: 'flex-start',
+    flexShrink: 1,
+    maxWidth: '100%',
   },
   dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: 'rgba(255, 255, 255, 0.65)',
-    marginRight: 10,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.primary,
+    marginRight: spacing.sm,
+    marginTop: 6.5,
+    flexShrink: 0,
   },
   text: {
-    color: 'rgba(255,255,255,0.92)',
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 0.2,
+    flexShrink: 1,
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.text,
   },
-});
+}));

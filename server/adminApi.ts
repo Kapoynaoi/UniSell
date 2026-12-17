@@ -13,6 +13,13 @@ import {
   readDb,
   toSafeUser,
 } from './dbStore';
+import {
+  getAdminAllowedEmails,
+  getGoogleClientId,
+  GoogleAuthError,
+  isAllowedAdminEmail,
+  verifyGoogleIdToken,
+} from './googleAuth';
 
 function getEnvAdminConfig(): { email: string; password: string } | null {
   const envPassword = process.env.ADMIN_PASSWORD?.trim();
@@ -50,23 +57,19 @@ export function createAdminApiRouter() {
   // ---------------------------------------------------------------------------
   router.get('/auth/status', async (_req: Request, res: Response) => {
     const envAdmin = getEnvAdminConfig();
-    if (envAdmin) {
-      res.json({
-        configured: true,
-        requiresSetup: false,
-        envManaged: true,
-        adminEmail: envAdmin.email,
-      });
-      return;
-    }
-
+    const googleClientId = getGoogleClientId();
+    const allowlist = getAdminAllowedEmails();
     const db = await readDb();
     const claimed = Boolean(db.adminCredential?.hash);
+
     res.json({
-      configured: claimed,
-      requiresSetup: !claimed,
-      envManaged: false,
-      adminEmail: claimed ? db.adminCredential!.email : null,
+      configured: Boolean(envAdmin) || claimed || allowlist.size > 0,
+      requiresSetup: !envAdmin && !claimed && allowlist.size === 0,
+      envManaged: Boolean(envAdmin),
+      adminEmail: null,
+      googleEnabled: Boolean(googleClientId),
+      googleClientId,
+      allowlistConfigured: allowlist.size > 0,
     });
   });
 
@@ -202,6 +205,54 @@ export function createAdminApiRouter() {
       token,
       expiresIn,
     });
+  });
+
+  router.post('/auth/google', async (req: Request, res: Response) => {
+    const idToken = typeof req.body?.idToken === 'string' ? req.body.idToken : '';
+    try {
+      const verified = await verifyGoogleIdToken(idToken);
+      const allowlist = getAdminAllowedEmails();
+      if (allowlist.size === 0) {
+        res.status(403).json({
+          error:
+            'Administrator Google Sign-In is not enabled until ADMIN_ALLOWED_EMAILS is configured on the server.',
+        });
+        return;
+      }
+
+      if (!isAllowedAdminEmail(verified.email)) {
+        res.status(403).json({
+          error:
+            'Access denied. Your Google account is not on the authorized administrator allowlist.',
+        });
+        return;
+      }
+
+      const { token, expiresIn } = signSessionToken({
+        sub: 'admin',
+        email: verified.email,
+        name: verified.name || 'UniSell Administrator',
+        role: 'admin',
+      });
+
+      res.json({
+        admin: {
+          email: verified.email,
+          name: verified.name || 'UniSell Administrator',
+          role: 'admin',
+        },
+        token,
+        expiresIn,
+      });
+    } catch (err) {
+      if (err instanceof GoogleAuthError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Administrator Google Sign-In failed.',
+      });
+    }
   });
 
   // ---------------------------------------------------------------------------

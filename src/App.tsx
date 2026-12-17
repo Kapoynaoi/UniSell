@@ -48,6 +48,7 @@ const NAV_ITEMS: Array<{
 export default function App() {
   const [authStatus, setAuthStatus] = useState<AdminAuthStatus | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [admin, setAdmin] = useState<AdminIdentity | null>(null);
   const [section, setSection] = useState<AdminSection>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -75,9 +76,12 @@ export default function App() {
   const [toDate, setToDate] = useState('');
 
   const refreshAuthStatus = useCallback(async () => {
+    setAuthError(null);
     try {
       const status = await adminApi.getAuthStatus();
       setAuthStatus(status);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to reach the admin API.');
     } finally {
       setAuthLoading(false);
     }
@@ -199,10 +203,32 @@ export default function App() {
     setAnalytics(null);
   }
 
-  if (authLoading || !authStatus) {
+  if (authLoading) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="text-sm text-slate-500">Loading administrator console...</div>
+      </div>
+    );
+  }
+
+  if (!authStatus) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
+        <div className="max-w-sm w-full bg-white border border-slate-200 rounded-xl p-6 text-center space-y-4">
+          <div className="text-sm font-medium text-slate-900">
+            Could not connect to administrator service
+          </div>
+          <p className="text-xs text-slate-500">{authError ?? 'Please try again.'}</p>
+          <button
+            onClick={() => {
+              setAuthLoading(true);
+              void refreshAuthStatus();
+            }}
+            className="inline-flex items-center justify-center px-4 py-2 text-xs font-medium text-white bg-[#0E6A5F] hover:bg-[#0B574E] rounded-lg transition-colors cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
       </div>
     );
   }

@@ -1,11 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
 import {
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
-import {
-  Animated,
   Platform,
   Pressable,
   StyleSheet,
@@ -17,32 +12,29 @@ import {
   createThemedStyles,
   fonts,
   fontSizes,
-  lineHeights,
   radii,
   spacing,
   useTheme,
 } from '../theme';
 import type { Category } from '../types';
-import { ANIM_DURATION, ANIM_EASING, useReducedMotion } from '../lib/animations';
-import { GlowPulse } from './motion';
 
 interface FilterChipProps {
   label: string;
   active?: boolean;
   onPress: () => void;
   icon?: keyof typeof Ionicons.glyphMap;
-  /** When set, the selected state uses that category's identity colour. */
+  /** When set, provides the unselected icon's category identity colour. */
   category?: Category;
-  /** Tighter 40px chip with a 4px hit slop (used by the Post meetup row). */
+  /** Tighter 38px chip with a 4px hit slop (used by the Post meetup row). */
   compact?: boolean;
 }
 
 /**
  * Pill used for category and condition filters.
  *
- * Selected category chips take the category's own colour (textbooks blue,
- * gadgets teal, food red, ...) so the filter row reads as a colour key. Plain
- * filters fall back to the brand teal. Inactive chips use the themed surface.
+ * Maintains identical height, vertical centering, and spacing across all
+ * categories so active pills ("All" or any category) align cleanly without
+ * vertical clipping.
  */
 export function FilterChip({
   label,
@@ -56,48 +48,35 @@ export function FilterChip({
   const styles = useStyles();
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const reduced = useReducedMotion();
-
-  const [scale] = useState(new Animated.Value(active ? 1.05 : 1));
-
-  useEffect(() => {
-    if (reduced) {
-      scale.setValue(active ? 1.05 : 1);
-      return;
-    }
-    Animated.timing(scale, {
-      toValue: active ? 1.05 : 1,
-      duration: ANIM_DURATION.fast,
-      easing: ANIM_EASING,
-      useNativeDriver: true,
-    }).start();
-  }, [active, scale, reduced]);
 
   const categoryPalette = category ? colors.categories[category] : null;
   const activeBackground = colors.primary;
   const activeContent = colors.onPrimary;
 
   return (
-    <Animated.View style={{ transform: [{ scale }] }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityState={{ selected: active }}
-        onPress={onPress}
-        onHoverIn={() => setHovered(true)}
-        onHoverOut={() => setHovered(false)}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        hitSlop={4}
-        style={({ pressed }) => [
-          styles.base,
-          compact && styles.compact,
-          active && { backgroundColor: activeBackground, borderColor: activeBackground },
-          hovered && !active && styles.hovered,
-          pressed && styles.pressed,
-          focused && styles.focused,
-        ]}
-      >
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      hitSlop={4}
+      style={({ pressed }) => [
+        styles.base,
+        compact && styles.compact,
+        active && styles.active,
+        active && {
+          backgroundColor: activeBackground,
+          borderColor: colors.primaryDark,
+        },
+        hovered && !active && styles.hovered,
+        pressed && styles.pressed,
+        focused && styles.focused,
+      ]}
+    >
       {hovered && active ? (
         <View
           pointerEvents="none"
@@ -105,50 +84,59 @@ export function FilterChip({
         />
       ) : null}
 
-      {active ? <GlowPulse color={activeBackground} size={44} active /> : null}
-
       {icon ? (
-        <Ionicons
-          name={icon}
-          size={15}
-          color={
-            active
-              ? activeContent
-              : (categoryPalette?.color ?? colors.textMuted)
-          }
-        />
+        <View style={styles.iconWrap}>
+          <Ionicons
+            name={icon}
+            size={compact ? 15 : 16}
+            color={
+              active
+                ? activeContent
+                : (categoryPalette?.color ?? colors.label)
+            }
+          />
+        </View>
       ) : null}
-      <Text style={[styles.label, active && { color: activeContent }]}>{label}</Text>
-      </Pressable>
-    </Animated.View>
+      <Text
+        numberOfLines={1}
+        style={[styles.label, compact && styles.labelCompact, active && { color: activeContent }]}
+      >
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
-const useStyles = createThemedStyles((colors) => ({
+const useStyles = createThemedStyles((colors, shadows) => ({
   base: {
-    minHeight: 44,
+    height: 42,
     borderRadius: radii.pill,
     borderWidth: 1,
     borderColor: colors.chipBorder,
-    backgroundColor: colors.chip,
-    paddingHorizontal: spacing.lg,
+    backgroundColor: colors.surfaceElevated,
+    paddingHorizontal: spacing.lg + 2,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs + 2,
+    justifyContent: 'center',
+    gap: spacing.sm,
+    flexShrink: 0,
     overflow: 'hidden',
   },
   compact: {
-    minHeight: 40,
+    height: 38,
     paddingHorizontal: spacing.md,
-    gap: spacing.xs,
+    gap: spacing.xs + 2,
+  },
+  active: {
+    ...shadows.card,
   },
   hovered: {
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: colors.surface,
     borderColor: colors.borderStrong,
   },
   pressed: {
     transform: [{ scale: 0.98 }],
-    opacity: 0.9,
+    opacity: 0.92,
   },
   focused: Platform.select({
     web: {
@@ -159,10 +147,22 @@ const useStyles = createThemedStyles((colors) => ({
       borderWidth: 2,
     },
   }) as ViewStyle,
+  iconWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 16,
+    height: 16,
+  },
   label: {
     fontFamily: fonts.semibold,
     fontSize: fontSizes.sm,
-    lineHeight: lineHeights.sm,
-    color: colors.chipText,
+    lineHeight: 18,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+    color: colors.text,
+  },
+  labelCompact: {
+    fontSize: fontSizes.xs,
+    lineHeight: 17,
   },
 }));

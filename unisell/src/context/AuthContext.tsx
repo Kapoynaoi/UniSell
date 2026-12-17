@@ -10,6 +10,7 @@ import {
 import {
   changePassword as changePasswordRequest,
   loginWithEmail,
+  loginWithGoogle,
   logoutFromApi,
   signUpWithEmail,
   updateProfile as updateProfileRequest,
@@ -84,6 +85,7 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
 
 interface AuthContextValue extends AuthState {
   signIn: (email: string, password: string, remember?: boolean) => Promise<void>;
+  signInWithGoogle: (idToken: string) => Promise<void>;
   signUp: (input: SignUpInput) => Promise<void>;
   signOut: () => Promise<void>;
   /** PATCH the signed-in user and persist the updated session. */
@@ -134,6 +136,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Login failed. Please try again.';
+      dispatch({ type: 'AUTH_ERROR', message });
+      throw error;
+    }
+  }, []);
+
+  const signInWithGoogle = useCallback(async (idToken: string) => {
+    dispatch({ type: 'CLEAR_ERROR' });
+    try {
+      const user = await loginWithGoogle(idToken);
+      await saveSession(user);
+      dispatch({ type: 'AUTH_SUCCESS', user, remembered: true });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Google Sign-In failed. Please try again.';
       dispatch({ type: 'AUTH_ERROR', message });
       throw error;
     }
@@ -190,13 +206,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       ...state,
       signIn,
+      signInWithGoogle,
       signUp,
       signOut,
       updateProfile,
       changePassword,
       clearError,
     }),
-    [state, signIn, signUp, signOut, updateProfile, changePassword, clearError],
+    [state, signIn, signInWithGoogle, signUp, signOut, updateProfile, changePassword, clearError],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

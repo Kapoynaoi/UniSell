@@ -1,0 +1,44 @@
+UniSell - MySQL Database Package
+================================
+
+FILES
+  unisell-full-database.sql  <- easiest: schema + demo data in one file
+  database.sql               <- schema only (10 tables, 4 views, categories)
+  database.seed.sql          <- demo rows only
+  DATABASE.md                <- table/view reference and notes
+
+OPEN IN MYSQL WORKBENCH (recommended)
+  1. Unzip this folder first. MySQL cannot open a .zip directly.
+  2. Open MySQL Workbench and connect to your local server.
+     This PC uses port 3360. Standard installs use 3306.
+  3. File > Open SQL Script... > unisell-full-database.sql
+  4. Press Execute (the lightning bolt) or Ctrl+Shift+Enter.
+  5. Refresh the SCHEMAS panel on the left. The "unisell" database appears.
+
+IMPORT FROM THE COMMAND LINE (PowerShell)
+  cd to the folder that contains unisell-full-database.sql, then:
+
+  & "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u root -p -P 3360 
+    --default-character-set=utf8mb4 -e "source unisell-full-database.sql"
+
+  Drop -P 3360 if your MySQL runs on the default port 3306.
+
+DEMO LOGIN
+  All sample students use the password: unisell123
+  Sample emails: mika.santos@dorsu.edu.ph, jun.reyes@dorsu.edu.ph,
+                 ana.delacruz@dorsu.edu.ph, carlo.mendoza@dorsu.edu.ph
+
+VERIFY
+  USE unisell;
+  SELECT COUNT(*) FROM users;            -- 4
+  SELECT COUNT(*) FROM listings;         -- 18
+  SELECT COUNT(*) FROM remember_tokens;  -- 0 after a fresh seed
+  SELECT * FROM v_seller_stats;
+
+NOTES
+  - Re-running the full file is safe: it drops and recreates the tables.
+  - Passwords in the seed are SHA-256 hashes for demo data only.
+    The PHP backend verifies those sample hashes and writes bcrypt hashes for
+    new accounts; production should use bcrypt or Argon2 everywhere.
+  - emember_tokens supports the Week 17 persistent-login demo. It is empty
+    until someone signs in with "Remember me".

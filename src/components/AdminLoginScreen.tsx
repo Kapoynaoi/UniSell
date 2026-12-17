@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { ArrowLeft, Lock, ShieldCheck } from 'lucide-react';
 import { adminApi, setAdminToken } from '../adminApiClient';
 import type { AdminAuthStatus, AdminIdentity } from '../types';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface AdminLoginScreenProps {
   authStatus: AdminAuthStatus;
@@ -22,6 +23,24 @@ export function AdminLoginScreen({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  async function handleGoogleCredential(idToken: string) {
+    if (submitting) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      const result = await adminApi.loginWithGoogle(idToken);
+      setAdminToken(result.token);
+      await onRefreshStatus().catch(() => undefined);
+      onAuthenticated(result.admin);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Google Sign-In is not authorized for this account.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -102,19 +121,54 @@ export function AdminLoginScreen({
           </div>
         </div>
 
-        {isSetupMode ? (
-          <div className="mb-5 p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
-            First-run setup: create a dedicated administrator login (separate from student
-            accounts). Password is salted and hashed on the server.
-          </div>
-        ) : null}
-
         {error ? (
           <div
             role="alert"
             className="mb-5 p-3.5 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700"
           >
             {error}
+          </div>
+        ) : null}
+
+        <div className="mb-6 space-y-3">
+          <div className="text-xs font-medium text-slate-700">
+            Authorized Administrator Google Sign-In
+          </div>
+          {authStatus.googleEnabled && authStatus.googleClientId ? (
+            <>
+              <GoogleSignInButton
+                clientId={authStatus.googleClientId}
+                disabled={submitting}
+                onCredential={(token) => void handleGoogleCredential(token)}
+                onError={(msg) => setError(msg)}
+              />
+              <p className="text-xs text-slate-500 text-center">
+                {authStatus.allowlistConfigured
+                  ? 'Personal Gmail or custom emails on the server allowlist are accepted.'
+                  : 'Set ADMIN_ALLOWED_EMAILS on the server to authorize administrator Google accounts.'}
+              </p>
+            </>
+          ) : (
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
+              Google Sign-In is ready once <code className="font-mono">GOOGLE_CLIENT_ID</code> and{' '}
+              <code className="font-mono">ADMIN_ALLOWED_EMAILS</code> are set on the server.
+            </div>
+          )}
+        </div>
+
+        <div className="relative mb-5">
+          <div className="absolute inset-0 flex items-center">
+            <div className="w-full border-t border-slate-200" />
+          </div>
+          <div className="relative flex justify-center text-xs">
+            <span className="px-2.5 bg-white text-slate-400">or use administrator password</span>
+          </div>
+        </div>
+
+        {isSetupMode ? (
+          <div className="mb-5 p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
+            First-run setup: create a dedicated administrator login (separate from student
+            accounts). Password is salted and hashed on the server.
           </div>
         ) : null}
 

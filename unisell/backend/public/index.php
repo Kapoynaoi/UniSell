@@ -21,6 +21,7 @@ if (PHP_SAPI === 'cli-server') {
 
 require_once __DIR__ . '/../bootstrap.php';
 
+use UniSell\Controllers\AdminController;
 use UniSell\Controllers\AuthController;
 use UniSell\Controllers\CategoryController;
 use UniSell\Controllers\ChatController;
@@ -40,6 +41,7 @@ use UniSell\Support\Container;
 
 $container = new Container();
 
+$admin = new AdminController($container);
 $auth = new AuthController($container);
 $users = new UserController($container);
 $listings = new ListingController($container);
@@ -77,14 +79,33 @@ $router->add('GET', '/docs', static function (): Response {
 });
 
 // ---------------------------------------------------------------------------
-// Auth (Weeks 11, 17)
+// Auth (Weeks 11, 17) + Google OAuth 2.0 & Admin RBAC
 // ---------------------------------------------------------------------------
+$router->add('GET', '/auth/google/config', [$auth, 'googleConfig']);
+$router->add('POST', '/auth/google', [$auth, 'googleLogin']);
 $router->add('POST', '/auth/signup', [$auth, 'signup']);
 $router->add('POST', '/auth/login', [$auth, 'login']);
 $router->add('POST', '/auth/logout', [$auth, 'logout']);
 $router->add('GET', '/auth/me', [$auth, 'me'], true);
 $router->add('PATCH', '/auth/profile', [$auth, 'updateProfile'], true);
 $router->add('POST', '/auth/password', [$auth, 'changePassword'], true);
+
+$router->add('GET', '/admin/auth/status', [$auth, 'adminAuthStatus']);
+$router->add('POST', '/admin/auth/setup', [$auth, 'adminSetup']);
+$router->add('POST', '/admin/auth/login', [$auth, 'adminLogin']);
+$router->add('POST', '/admin/auth/google', [$auth, 'adminGoogleLogin']);
+$router->add('GET', '/admin/auth/me', [$auth, 'adminMe'], true);
+$router->add('POST', '/admin/auth/logout', [$auth, 'adminLogout'], true);
+
+$router->add('GET', '/admin/overview', [$admin, 'overview'], true);
+$router->add('GET', '/admin/students', [$admin, 'students'], true);
+$router->add('PATCH', '/admin/students/{id}/status', [$admin, 'updateStudentStatus'], true);
+$router->add('GET', '/admin/listings', [$admin, 'listings'], true);
+$router->add('PATCH', '/admin/listings/{id}/status', [$admin, 'updateListingStatus'], true);
+$router->add('DELETE', '/admin/listings/{id}', [$admin, 'removeListing'], true);
+$router->add('GET', '/admin/allowlist', [$admin, 'allowlist'], true);
+$router->add('POST', '/admin/allowlist', [$admin, 'addAllowlist'], true);
+$router->add('DELETE', '/admin/allowlist/{id}', [$admin, 'removeAllowlist'], true);
 
 // Compatibility with the app's existing /users calls.
 $router->add('GET', '/users', [$users, 'index']);

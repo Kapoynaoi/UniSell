@@ -33,8 +33,14 @@ DELETE FROM `favorites`;
 ALTER TABLE `favorites` AUTO_INCREMENT = 1;
 DELETE FROM `listings`;
 ALTER TABLE `listings` AUTO_INCREMENT = 1;
+DELETE FROM `admin_allowlist`;
+ALTER TABLE `admin_allowlist` AUTO_INCREMENT = 1;
 DELETE FROM `users`;
 ALTER TABLE `users` AUTO_INCREMENT = 1;
+
+-- authorized Google Sign-In administrators (no password stored; verified via Google OAuth)
+INSERT INTO `admin_allowlist` (`email`, `note`, `is_active`) VALUES
+  ('kreencroon@gmail.com', 'Primary UniSell administrator', 1);
 
 -- users
 INSERT INTO `users` (`id`, `name`, `email`, `password_hash`, `course`, `year_level`, `student_id`, `photo`, `is_verified`) VALUES

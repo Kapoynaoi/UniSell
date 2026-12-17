@@ -20,7 +20,6 @@ import { OfflineBanner } from '../components/OfflineBanner';
 import { RoundIconButton } from '../components/RoundIconButton';
 import { ScreenContainer } from '../components/ScreenContainer';
 import {
-  AnimatedCount,
   EmptyFloat,
   FloatingShapes,
   PromoMarquee,
@@ -109,8 +108,8 @@ export function HomeScreen({ navigation }: MainTabScreenProps<'Home'>) {
     <View style={styles.headerContainer}>
       <FloatingShapes
         shapes={[
-          { size: 160, top: -24, left: -36, color: colors.primary, duration: 15000, driftX: 26, driftY: 18 },
-          { size: 120, top: 60, left: 132, color: colors.accent, duration: 19000, driftX: -20, driftY: 12 },
+          { size: 156, top: -24, left: -32, color: colors.primary, duration: 15000, driftX: 24, driftY: 16 },
+          { size: 112, top: 36, left: 132, color: colors.accent, duration: 19000, driftX: -18, driftY: 12 },
         ]}
         style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 220 }}
         active={isFocused}
@@ -119,8 +118,8 @@ export function HomeScreen({ navigation }: MainTabScreenProps<'Home'>) {
         <View style={styles.brandRow}>
           <BrandMark size={48} radius={18} />
           <View style={styles.greetingBlock}>
-            <Text style={styles.eyebrow}>Good morning,</Text>
-            <Text accessibilityRole="header" style={styles.greeting}>
+            <Text numberOfLines={1} style={styles.eyebrow}>Good morning,</Text>
+            <Text numberOfLines={1} accessibilityRole="header" style={styles.greeting}>
               Hi, {firstName}!
             </Text>
           </View>
@@ -152,33 +151,51 @@ export function HomeScreen({ navigation }: MainTabScreenProps<'Home'>) {
           'Verified DOrSU students only',
           'New finds posted today',
         ]}
-        style={{ marginTop: spacing.xs }}
+        style={styles.promoStrip}
         active={isFocused}
       />
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={[styles.chips, { paddingRight: pagePadding }]}
-        style={styles.chipsScroll}
-      >
-        <FilterChip
-          label="All"
-          icon="grid-outline"
-          active={selectedCategory === 'All'}
-          onPress={() => setSelectedCategory('All')}
-        />
-        {CATEGORIES.map((category) => (
-          <FilterChip
-            key={category}
-            label={category}
-            category={category}
-            icon={getCategoryMeta(category).icon}
-            active={selectedCategory === category}
-            onPress={() => setSelectedCategory(category)}
-          />
-        ))}
-      </ScrollView>
+      {(() => {
+        const categoryChips = (
+          <>
+            <FilterChip
+              label="All"
+              icon="grid-outline"
+              active={selectedCategory === 'All'}
+              onPress={() => setSelectedCategory('All')}
+            />
+            {CATEGORIES.map((category) => (
+              <FilterChip
+                key={category}
+                label={category}
+                category={category}
+                icon={getCategoryMeta(category).icon}
+                active={selectedCategory === category}
+                onPress={() => setSelectedCategory(category)}
+              />
+            ))}
+          </>
+        );
+
+        if (width >= 768) {
+          return (
+            <View style={[styles.chipsScroll, styles.chips, styles.chipsWrap]}>
+              {categoryChips}
+            </View>
+          );
+        }
+
+        return (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chips}
+            style={styles.chipsScroll}
+          >
+            {categoryChips}
+          </ScrollView>
+        );
+      })()}
 
       {source === 'fallback' ? <OfflineBanner /> : null}
       {showErrorBanner ? <ErrorBanner message={error} /> : null}
@@ -326,21 +343,24 @@ const useStyles = createThemedStyles((colors, shadows) => ({
   },
   brandRow: {
     flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm + 2,
   },
   greetingBlock: {
+    flex: 1,
     flexShrink: 1,
+    minWidth: 0,
   },
   eyebrow: {
     fontFamily: fonts.regular,
     fontSize: fontSizes.sm,
     lineHeight: lineHeights.sm,
-    color: colors.textMuted,
+    color: colors.label,
   },
   greeting: {
-    fontFamily: fonts.regular,
+    fontFamily: fonts.semibold,
     fontSize: fontSizes.lg,
     lineHeight: lineHeights.lg,
     color: colors.text,
@@ -348,14 +368,24 @@ const useStyles = createThemedStyles((colors, shadows) => ({
   search: {
     marginTop: spacing.md,
   },
+  promoStrip: {
+    marginTop: spacing.sm + 2,
+  },
   pressed: {
     opacity: 0.88,
   },
   chipsScroll: {
-    marginTop: spacing.md,
+    marginTop: spacing.md - 2,
   },
   chips: {
-    gap: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: 2,
+  },
+  chipsWrap: {
+    flexWrap: 'wrap',
   },
   sellerBanner: {
     marginTop: spacing.md,

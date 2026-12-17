@@ -142,6 +142,20 @@ final class Request
             throw new HttpException(401, 'Sign in to continue.');
         }
 
+        if (!(bool) ($this->user['isActive'] ?? true)) {
+            throw new HttpException(403, 'This account has been deactivated.');
+        }
+
         return $this->user;
+    }
+
+    public function requireAdmin(): array
+    {
+        $user = $this->requireUser();
+        if (($user['role'] ?? 'student') !== 'admin') {
+            throw new HttpException(403, 'Administrator access is required.');
+        }
+
+        return $user;
     }
 }

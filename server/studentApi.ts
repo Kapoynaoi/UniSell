@@ -14,7 +14,14 @@ import {
   toSafeUser,
   type ListingRecord,
   type ReportRecord,
+  type UserRecord,
 } from './dbStore';
+import {
+  getGoogleClientId,
+  GoogleAuthError,
+  isDorsuStudentEmail,
+  verifyGoogleIdToken,
+} from './googleAuth';
 
 const RESERVED_QUERY_KEYS = new Set(['_sort', '_order', '_limit', '_page']);
 
@@ -105,6 +112,96 @@ export function createStudentApiRouter() {
       token,
       expiresIn,
     });
+  });
+
+  router.get('/auth/google/config', (_req: Request, res: Response) => {
+    const clientId = getGoogleClientId();
+    res.json({
+      enabled: Boolean(clientId),
+      clientId,
+    });
+  });
+
+  router.post('/auth/google', async (req: Request, res: Response) => {
+    const idToken = typeof req.body?.idToken === 'string' ? req.body.idToken : '';
+    try {
+      const verified = await verifyGoogleIdToken(idToken);
+
+      if (!isDorsuStudentEmail(verified.email)) {
+        res.status(403).json({
+          error: 'Only verified @dorsu.edu.ph Google accounts can access the UniSell student marketplace.',
+        });
+        return;
+      }
+
+      const result = await mutateDb((db) => {
+        const existing = db.users.find(
+          (u) =>
+            (u.googleSub && u.googleSub === verified.sub) ||
+            u.email.toLowerCase() === verified.email,
+        );
+
+        if (existing) {
+          if (existing.isActive === false) {
+            const err = new Error(
+              'Your student account has been deactivated by an administrator.',
+            ) as Error & { status?: number };
+            err.status = 403;
+            throw err;
+          }
+
+          existing.googleSub = verified.sub;
+          existing.emailVerified = true;
+          existing.role = 'student';
+          existing.authProvider =
+            existing.passwordHash || existing.password ? 'hybrid' : 'google';
+          if (!existing.photo && verified.picture) {
+            existing.photo = verified.picture;
+          }
+          return { user: existing, isNewUser: false };
+        }
+
+        const newUser: UserRecord = {
+          id: nextId(db.users),
+          name: verified.name,
+          email: verified.email,
+          googleSub: verified.sub,
+          authProvider: 'google',
+          emailVerified: true,
+          role: 'student',
+          course: 'DOrSU Student',
+          yearLevel: 'Verified',
+          photo: verified.picture,
+          isActive: true,
+          createdAt: new Date().toISOString(),
+        };
+        db.users.push(newUser);
+        return { user: newUser, isNewUser: true };
+      });
+
+      const { token, expiresIn } = signSessionToken({
+        sub: result.user.id,
+        email: result.user.email,
+        name: result.user.name,
+        role: 'student',
+      });
+
+      res.status(result.isNewUser ? 201 : 200).json({
+        user: toSafeUser(result.user),
+        token,
+        expiresIn,
+        isNewUser: result.isNewUser,
+      });
+    } catch (err) {
+      if (err instanceof GoogleAuthError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
+      const status = (err as { status?: number }).status ?? 500;
+      res.status(status).json({
+        error: err instanceof Error ? err.message : 'Google Sign-In failed.',
+      });
+    }
   });
 
   async function handleStudentSignup(req: Request, res: Response) {
@@ -198,7 +295,19 @@ export function createStudentApiRouter() {
     try {
       await mutateDb((db) => {
         const user = db.users.find((u) => u.id === req.studentUser!.id);
-        if (!user || !verifyStudentPassword(user, currentPassword)) {
+        if (!user) {
+          const err = new Error('Student account not found.') as Error & { status?: number };
+          err.status = 404;
+          throw err;
+        }
+        if (user.authProvider === 'google' && !user.passwordHash && !user.password) {
+          const err = new Error(
+            'This account uses Google Sign-In and does not have a password.',
+          ) as Error & { status?: number };
+          err.status = 400;
+          throw err;
+        }
+        if (!verifyStudentPassword(user, currentPassword)) {
           const err = new Error('Current password is incorrect.') as Error & { status?: number };
           err.status = 400;
           throw err;
@@ -252,29 +361,96 @@ export function createStudentApiRouter() {
       return;
     }
 
-    const updated = await mutateDb((db) => {
-      const user = db.users.find((u) => u.id === id);
-      if (!user) return null;
-      if (typeof req.body?.name === 'string' && req.body.name.trim()) {
-        user.name = req.body.name.trim();
-      }
-      if (typeof req.body?.course === 'string' && req.body.course.trim()) {
-        user.course = req.body.course.trim();
-      }
-      if (typeof req.body?.yearLevel === 'string' && req.body.yearLevel.trim()) {
-        user.yearLevel = req.body.yearLevel.trim();
-      }
-      if (req.body && 'photo' in req.body) {
-        user.photo = req.body.photo ?? null;
-      }
-      return toSafeUser(user);
-    });
-
-    if (!updated) {
-      res.status(404).json({ error: 'Student not found.' });
+    const rawName = typeof req.body?.name === 'string' ? req.body.name.trim() : undefined;
+    if (rawName !== undefined && (rawName.length < 2 || rawName.length > 100)) {
+      res.status(400).json({ error: 'Name must be between 2 and 100 characters.' });
       return;
     }
-    res.json(updated);
+
+    const rawCourse = typeof req.body?.course === 'string' ? req.body.course.trim() : undefined;
+    if (rawCourse !== undefined && (!rawCourse || rawCourse.length > 50)) {
+      res.status(400).json({ error: 'Choose a valid course.' });
+      return;
+    }
+
+    const rawYearLevel =
+      typeof req.body?.yearLevel === 'string' ? req.body.yearLevel.trim() : undefined;
+    if (rawYearLevel !== undefined && (!rawYearLevel || rawYearLevel.length > 20)) {
+      res.status(400).json({ error: 'Choose a valid year level.' });
+      return;
+    }
+
+    const hasStudentId = req.body !== null && typeof req.body === 'object' && 'studentId' in req.body;
+    const rawStudentId =
+      hasStudentId && typeof req.body.studentId === 'string'
+        ? req.body.studentId.trim()
+        : hasStudentId && req.body.studentId === null
+          ? ''
+          : undefined;
+    if (rawStudentId !== undefined && rawStudentId.length > 30) {
+      res.status(400).json({ error: 'Student ID must be 30 characters or fewer.' });
+      return;
+    }
+
+    const hasPhoto = req.body !== null && typeof req.body === 'object' && 'photo' in req.body;
+    let nextPhoto: string | null | undefined;
+    if (hasPhoto) {
+      if (req.body.photo === null || req.body.photo === '') {
+        nextPhoto = null;
+      } else if (typeof req.body.photo === 'string') {
+        const trimmedPhoto = req.body.photo.trim();
+        const isSafeImageData = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(
+          trimmedPhoto,
+        );
+        const isSafeHttpUrl = /^https?:\/\//i.test(trimmedPhoto);
+        if (!isSafeImageData && !isSafeHttpUrl) {
+          res.status(400).json({ error: 'Invalid profile photo format.' });
+          return;
+        }
+        nextPhoto = trimmedPhoto;
+      } else {
+        res.status(400).json({ error: 'Invalid profile photo value.' });
+        return;
+      }
+    }
+
+    try {
+      const updated = await mutateDb((db) => {
+        const user = db.users.find((u) => u.id === id);
+        if (!user) return null;
+
+        if (
+          rawStudentId &&
+          db.users.some(
+            (u) => u.id !== id && u.studentId && u.studentId.toLowerCase() === rawStudentId.toLowerCase(),
+          )
+        ) {
+          const err = new Error('That student ID is already registered.') as Error & { status?: number };
+          err.status = 409;
+          throw err;
+        }
+
+        if (rawName !== undefined) user.name = rawName;
+        if (rawCourse !== undefined) user.course = rawCourse;
+        if (rawYearLevel !== undefined) user.yearLevel = rawYearLevel;
+        if (hasStudentId) {
+          user.studentId = rawStudentId || undefined;
+        }
+        if (hasPhoto) {
+          user.photo = nextPhoto ?? null;
+        }
+        return toSafeUser(user);
+      });
+
+      if (!updated) {
+        res.status(404).json({ error: 'Student not found.' });
+        return;
+      }
+      res.json(updated);
+    } catch (err) {
+      const status = (err as { status?: number }).status ?? 500;
+      res.status(status).json({ error: (err as Error).message });
+    }
   });
 
   // ---------------------------------------------------------------------------

@@ -16,11 +16,13 @@ async function startServer() {
 
   const unisellImagesDir = path.resolve(process.cwd(), 'unisell/server/public/images');
   const unisellWebDist = path.resolve(process.cwd(), 'unisell/web-dist');
+  const unisellVendorAssets = path.join(unisellWebDist, 'assets/vendor');
   const adminDistDir = path.resolve(process.cwd(), 'dist');
 
   // 1. Static marketplace product images
   app.use('/api/images', express.static(unisellImagesDir));
   app.use('/images', express.static(unisellImagesDir));
+  app.use('/UniSell-DOrSUStudMarketPlace/images', express.static(unisellImagesDir));
 
   // 2. API routes (Admin RBAC API + existing UniSell Student Marketplace API)
   app.use('/api/admin', createAdminApiRouter());
@@ -64,16 +66,32 @@ async function startServer() {
   }
 
   // 4. Existing UniSell DOrSU Student Marketplace Web App (served unchanged at /)
+  app.use('/UniSell-DOrSUStudMarketPlace/assets/node_modules', express.static(unisellVendorAssets));
+  app.use('/assets/node_modules', express.static(unisellVendorAssets));
   app.use('/UniSell-DOrSUStudMarketPlace', express.static(unisellWebDist));
   app.use('/', express.static(unisellWebDist));
 
-  app.get('/', (_req, res) => {
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/admin')) {
+      next();
+      return;
+    }
+    if (path.extname(req.path)) {
+      res.status(404).end();
+      return;
+    }
     const indexFile = path.join(unisellWebDist, 'index.html');
     if (fs.existsSync(indexFile)) {
       res.sendFile(indexFile);
       return;
     }
     res.status(503).send('UniSell web bundle not found. Run expo export --platform web.');
+  });
+
+  app.use((err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    console.error(`[UniSell Server] ${req.method} ${req.originalUrl} error:`, err);
+    if (res.headersSent) return;
+    res.status(500).json({ error: 'Internal server error.' });
   });
 
   app.listen(PORT, HOST, () => {
